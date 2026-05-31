@@ -26,7 +26,8 @@ import {
   Coffee,
   Trees,
   Compass as CompassIcon,
-  HelpCircle
+  HelpCircle,
+  ArrowUp
 } from 'lucide-react';
 
 import { Book, ReaderSettings, Bookmark as BookmarkType, ReadingStats } from './types';
@@ -92,6 +93,7 @@ export default function App() {
 
   // 7. Reading Session Stopwatch (seconds spent in current screen)
   const [sessionSeconds, setSessionSeconds] = useState(0);
+  const [focusedParagraphIdx, setFocusedParagraphIdx] = useState<number>(0);
 
   // Sync state to localStorage on modification
   useEffect(() => {
@@ -160,9 +162,21 @@ export default function App() {
   };
 
   // Switch to specific book in Reading Mode
-  const launchBookReader = (bookId: string) => {
+  const launchBookReader = (bookId: string, paragraphIdx?: number) => {
     setActiveBookId(bookId);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const b = books.find((x) => x.id === bookId);
+    if (b) {
+      const targetIdx = paragraphIdx !== undefined ? paragraphIdx : Math.max(0, b.currentPage - 1);
+      setFocusedParagraphIdx(targetIdx);
+      setTimeout(() => {
+        const el = document.getElementById(`paragraph-${targetIdx}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'auto', block: 'center' });
+        }
+      }, 100);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
   };
 
   const closeBookReader = () => {
@@ -172,7 +186,61 @@ export default function App() {
 
   const activeBook = books.find((b) => b.id === activeBookId);
 
-  // Navigation page flipping inside active book
+  // Scroll to previous read paragraph on open
+  useEffect(() => {
+    if (activeBookId && activeBook) {
+      const timer = setTimeout(() => {
+        const lastReadIdx = activeBook.currentPage - 1;
+        setFocusedParagraphIdx(lastReadIdx);
+        const el = document.getElementById(`paragraph-${lastReadIdx}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'auto', block: 'center' });
+        }
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [activeBookId]);
+
+  // Synchronize scrolling with progress and active paragraph
+  useEffect(() => {
+    if (!activeBookId || !activeBook) return;
+
+    const handleReaderScroll = () => {
+      const scrollTop = window.scrollY || document.documentElement.scrollTop;
+      const documentHeight = document.documentElement.scrollHeight;
+      const viewportHeight = window.innerHeight;
+      const totalScrollable = documentHeight - viewportHeight;
+
+      if (totalScrollable <= 0) return;
+
+      const percent = Math.min(100, Math.round((scrollTop / totalScrollable) * 100));
+      const totalParas = activeBook.pages.length;
+      const currentParaIdx = Math.max(0, Math.min(totalParas - 1, Math.floor((scrollTop / totalScrollable) * totalParas)));
+
+      // Only update if there is a real progress difference or page update
+      if (percent !== activeBook.progress || (currentParaIdx + 1) !== activeBook.currentPage) {
+        setBooks(prevBooks =>
+          prevBooks.map(b => {
+            if (b.id !== activeBook.id) return b;
+            const newProgress = Math.max(b.progress, percent);
+            return {
+              ...b,
+              progress: newProgress,
+              currentPage: currentParaIdx + 1,
+              lastRead: newProgress === 100 ? '已讀完' : '剛才閱讀過'
+            };
+          })
+        );
+      }
+    };
+
+    window.addEventListener('scroll', handleReaderScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleReaderScroll);
+    };
+  }, [activeBookId, activeBook?.id, activeBook?.pages?.length, activeBook?.progress, activeBook?.currentPage]);
+
+  // Navigation page flipping/jumping inside active book
   const setPage = (newPageIndex: number) => {
     if (!activeBook) return;
     const clampedIndex = Math.min(Math.max(newPageIndex, 0), activeBook.pages.length - 1);
@@ -197,7 +265,7 @@ export default function App() {
   // Add a notebook custom thought / bookmark page marker
   const handleAddNewNote = (noteText: string) => {
     if (!activeBook) return;
-    const currentIdx = activeBook.currentPage - 1;
+    const currentIdx = focusedParagraphIdx;
     const newNote: BookmarkType = {
       id: `note-${Date.now()}`,
       bookId: activeBook.id,
@@ -248,7 +316,7 @@ export default function App() {
   ];
 
   return (
-    <div className={`min-h-screen text-[#1c1c19] dark:text-[#ebe8e3] font-sans transition-colors duration-500 parchment-texture`}>
+    <div className={`min-h-screen bg-[#fcf9f4] dark:bg-[#171715] text-[#1c1c19] dark:text-[#ebe8e3] font-sans transition-colors duration-500 parchment-texture`}>
       <AnimatePresence>
         {/* Floating Notification Toast */}
         {notificationMessage && (
@@ -272,7 +340,7 @@ export default function App() {
             settings.theme === 'sepia'
               ? 'reading-theme-sepia'
               : settings.theme === 'dark'
-              ? 'reading-theme-dark'
+              ? 'reading-theme-dark dark'
               : 'reading-theme-default'
           }`}
         >
@@ -356,10 +424,10 @@ export default function App() {
             <article className="transition-all duration-500">
               <header className="mb-10 text-center">
                 <p className="font-sans text-xs font-bold text-[#9a4337] dark:text-[#ffb4a8] tracking-[0.2em] mb-3 uppercase">
-                  章節節選
+                  全書章節與段落
                 </p>
                 <h2 className="font-serif text-2xl md:text-3xl text-inherit font-bold mb-4">
-                  第 {activeBook.currentPage} 頁 / {activeBook.pages[activeBook.currentPage - 1]?.substring(0, 10).trim()}...
+                  {activeBook.title}
                 </h2>
                 <div className="w-12 h-1 bg-[#e67e6e] dark:bg-[#bd9090] mx-auto rounded-full" />
               </header>
@@ -371,31 +439,64 @@ export default function App() {
                   fontSize: `${settings.fontSize}px`,
                   lineHeight: settings.lineHeight
                 }}
-                className="font-serif text-justify whitespace-pre-wrap space-y-6 transition-all duration-300 leading-relaxed text-[#1c1c19] dark:text-[#e5e2dd]"
+                className="font-serif text-justify whitespace-pre-wrap space-y-8 transition-all duration-300 leading-relaxed text-inherit"
               >
-                {/* Check if current page is specific illustration marker page */}
-                {activeBook.pages[activeBook.currentPage - 1]?.startsWith('（插圖頁）') || 
-                 (activeBook.illustrationPageOffset === activeBook.currentPage - 1) ? (
-                  <div className="space-y-6">
-                    <p className="italic opacity-90 text-sm border-l-2 border-[#9a4337] pl-3 py-1 bg-black/5 dark:bg-white/5 rounded-r-lg font-serif">
-                      {activeBook.pages[activeBook.currentPage - 1]}
-                    </p>
-                    {activeBook.illustrationUrl && (
-                      <div className="my-10 rounded-2xl overflow-hidden shadow-lg group border border-[#dbc1bc]/20">
-                        <img
-                          src={activeBook.illustrationUrl}
-                          alt="Book visual artwork"
-                          referrerPolicy="no-referrer"
-                          className="w-full h-[320px] md:h-[420px] object-cover transition-transform duration-700 group-hover:scale-103"
-                        />
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <p className="leading-relaxed indent-8">
-                    {activeBook.pages[activeBook.currentPage - 1]}
-                  </p>
-                )}
+                {activeBook.pages.map((paragraphText, idx) => {
+                  const isIllustration = paragraphText.startsWith('（插圖頁）') || 
+                                         paragraphText.startsWith('（精美插畫）') ||
+                                         (activeBook.illustrationPageOffset === idx);
+
+                  return (
+                    <div
+                      key={idx}
+                      id={`paragraph-${idx}`}
+                      onClick={() => setFocusedParagraphIdx(idx)}
+                      className={`relative group p-3 rounded-xl transition-all duration-300 ${
+                        focusedParagraphIdx === idx
+                          ? 'bg-[#dbc1bc]/8 dark:bg-[#bfbbb5]/8 border-l-3 border-[#9a4337] dark:border-[#ffb4a8]'
+                          : 'border-l-3 border-transparent hover:bg-black/2 dark:hover:bg-white/2'
+                      }`}
+                    >
+                      {isIllustration ? (
+                        <div className="space-y-6">
+                          <p className="italic opacity-90 text-sm border-l-2 border-[#dbc1bc] pl-3 py-1 font-serif">
+                            {paragraphText}
+                          </p>
+                          {activeBook.illustrationUrl && (
+                            <div className="my-8 rounded-2xl overflow-hidden shadow-lg border border-[#dbc1bc]/20">
+                              <img
+                                src={activeBook.illustrationUrl}
+                                alt="Book visual artwork"
+                                referrerPolicy="no-referrer"
+                                className="w-full h-[320px] md:h-[420px] object-cover"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="relative">
+                          <p className="leading-relaxed indent-8">
+                            {paragraphText}
+                          </p>
+                          {/* Floating interactive Note indicator for desktop hover */}
+                          <div className="absolute right-0 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setFocusedParagraphIdx(idx);
+                                setIsNotesOpen(true);
+                              }}
+                              className="px-2.5 py-1 text-[10px] font-sans font-bold text-white bg-[#9a4337] rounded-full shadow-xs flex items-center gap-1 hover:bg-[#b05244] transition-all"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>記筆記</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </article>
           </main>
@@ -404,20 +505,19 @@ export default function App() {
           <div className="fixed bottom-0 left-0 w-full z-40 bg-white/10 dark:bg-black/10 backdrop-blur-md border-t border-[#dbc1bc]/10 py-5 px-6 md:px-12">
             <div className="max-w-[800px] mx-auto flex items-center justify-between gap-6 md:gap-12 text-inherit">
               <button
-                id="prev-page-btn"
-                disabled={activeBook.currentPage === 1}
-                onClick={() => setPage(activeBook.currentPage - 2)}
-                className="p-3 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-all text-inherit"
-                title="上一頁"
+                id="scroll-to-top-btn"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                className="p-3 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition-all text-inherit"
+                title="回到頂部"
               >
-                <ChevronLeft className="w-5 h-5 shadow-inner" />
+                <ArrowUp className="w-5 h-5" />
               </button>
 
               <div className="flex-grow">
                 <div className="flex justify-between items-center mb-1 text-[10px] md:text-sm font-semibold opacity-80">
                   <span>{activeBook.progress}% 已閱讀</span>
                   <span>
-                    第 {activeBook.currentPage} 頁 / 共 {activeBook.pages.length} 頁
+                    目前段落 {activeBook.currentPage} / 共 {activeBook.pages.length} 段
                   </span>
                 </div>
                 <div className="h-1.5 w-full bg-gray-300/30 dark:bg-gray-800/30 rounded-full overflow-hidden">
@@ -429,13 +529,12 @@ export default function App() {
               </div>
 
               <button
-                id="next-page-btn"
-                disabled={activeBook.currentPage === activeBook.pages.length}
-                onClick={() => setPage(activeBook.currentPage)}
-                className="p-3 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-all text-inherit"
-                title="下一頁"
+                id="open-bottom-notes-btn"
+                onClick={() => setIsNotesOpen(true)}
+                className="p-3 rounded-full bg-[#3d6751] dark:bg-[#43755b] hover:brightness-105 transition-all text-white"
+                title="展開筆記"
               >
-                <ChevronRight className="w-5 h-5 shadow-inner" />
+                <Edit3 className="w-5 h-5" />
               </button>
             </div>
           </div>
@@ -459,13 +558,19 @@ export default function App() {
                 isOpen={isNotesOpen}
                 onClose={() => setIsNotesOpen(false)}
                 book={activeBook}
-                currentPageIndex={activeBook.currentPage - 1}
+                currentPageIndex={focusedParagraphIdx}
                 bookmarks={bookmarks}
                 onAddBookmark={handleAddNewNote}
                 onDeleteBookmark={handleDeleteNote}
                 onJumpToPage={(idx) => {
-                  setPage(idx);
+                  setFocusedParagraphIdx(idx);
                   setIsNotesOpen(false);
+                  setTimeout(() => {
+                    const el = document.getElementById(`paragraph-${idx}`);
+                    if (el) {
+                      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                  }, 80);
                 }}
               />
             )}
@@ -1004,7 +1109,7 @@ export default function App() {
                                         《{relatedBook?.title || '未知書籍'}》
                                       </p>
                                       <p className="text-[10px] text-gray-500 font-sans mt-0.5">
-                                        作者：{relatedBook?.author} • 第 {b.pageIndex + 1} 頁
+                                        作者：{relatedBook?.author} • 第 {b.pageIndex + 1} 段
                                       </p>
                                     </div>
                                   </div>
@@ -1013,13 +1118,12 @@ export default function App() {
                                     <button
                                       onClick={() => {
                                         if (relatedBook) {
-                                          setActiveBookId(relatedBook.id);
-                                          setPage(b.pageIndex);
+                                          launchBookReader(relatedBook.id, b.pageIndex);
                                         }
                                       }}
                                       className="text-[10px] bg-[#9a4337] hover:bg-[#b05244] text-white px-2.5 py-1 rounded-full font-bold font-sans transition-all"
                                     >
-                                      跳轉此頁
+                                      跳轉此段
                                     </button>
                                     <button
                                       onClick={() => handleDeleteNote(b.id)}
@@ -1064,7 +1168,7 @@ export default function App() {
                                 {b.title}
                               </p>
                               <p className="text-[9px] text-gray-500 font-sans mt-0.5">
-                                已讀 {b.currentPage} / 共 {b.pages.length} 頁
+                                已讀 {b.currentPage} / 共 {b.pages.length} 段
                               </p>
                             </div>
 

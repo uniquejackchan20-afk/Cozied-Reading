@@ -77,14 +77,14 @@ export default function ReaderNotesPanel({
             <p className="font-bold text-[#1c1c19] dark:text-[#ebe8e3] truncate">{book.title}</p>
             <p className="text-on-surface-variant font-medium mt-0.5">作者：{book.author}</p>
             <p className="text-[#9a4337] dark:text-[#ffb4a8] font-bold mt-1">
-              當前位置：第 {currentPageIndex + 1} 頁 / 共 {book.pages.length} 頁
+              當前位置：第 {currentPageIndex + 1} 段 / 共 {book.pages.length} 段
             </p>
           </div>
 
           {/* Write a note */}
           <form onSubmit={handleSubmitNote} className="space-y-3">
             <label className="font-sans text-xs font-semibold text-[#9a4337] dark:text-[#ffb4a8] uppercase tracking-wider block">
-              在當前頁留下感觸
+              在選定段落留下感觸
             </label>
             <textarea
               id="new-note-textarea"
@@ -101,7 +101,7 @@ export default function ReaderNotesPanel({
               className="w-full bg-[#9a4337] hover:bg-[#b05244] disabled:bg-gray-300 dark:disabled:bg-gray-800 disabled:text-gray-500 text-white font-sans font-bold text-xs py-2.5 rounded-full transition-all flex items-center justify-center gap-2 shadow-sm"
             >
               <Bookmark className="w-3.5 h-3.5 text-white" />
-              儲存此頁筆記/書籤
+              儲存此段筆記/書籤
             </button>
           </form>
 
@@ -131,7 +131,7 @@ export default function ReaderNotesPanel({
                         onClick={() => onJumpToPage(note.pageIndex)}
                         className="text-[10px] bg-[#bfedd1] text-[#254f3a] dark:bg-[#254f3a] dark:text-[#bfedd1] px-2 py-0.5 rounded-full font-bold font-sans flex items-center gap-1 hover:brightness-95 transition-all text-left"
                       >
-                        第 {note.pageIndex + 1} 頁
+                        第 {note.pageIndex + 1} 段
                         <ChevronRight className="w-2.5 h-2.5" />
                       </button>
                       <button
