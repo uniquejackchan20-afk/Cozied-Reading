@@ -1,0 +1,6 @@
+{
+  "name": "Cozied Reading",
+  "description": "A tranquil and cozy reading application designed to provide eye comfort, mindfulness, and book tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

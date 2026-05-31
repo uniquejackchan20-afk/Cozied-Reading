@@ -1,0 +1,51 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Serif:ital,wght@0,100..900;1,100..900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Noto Serif", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+}
+
+/* Custom Soft Textures */
+.parchment-texture {
+  background-image: radial-gradient(#e5e2dd 0.6px, transparent 0.6px);
+  background-size: 24px 24px;
+}
+
+/* Reading Theme Overrides */
+.reading-theme-default {
+  background-color: #fcf9f4;
+  color: #1c1c19;
+}
+
+.reading-theme-sepia {
+  background-color: #f4ecd8;
+  color: #433422;
+}
+
+.reading-theme-dark {
+  background-color: #171715;
+  color: #e5e2dd;
+}
+
+/* Scroll Hide Rules */
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Tactile book style shadows */
+.book-card-shadow {
+  box-shadow: 0 10px 30px -5px rgba(154, 67, 55, 0.08);
+}
+
+.book-card-hover {
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.book-card-hover:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 20px 40px -10px rgba(154, 67, 55, 0.15);
+}
